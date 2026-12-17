@@ -3,32 +3,24 @@ import { avatarHTML, escapeHtml, toast } from './utils.js';
 import { renderLogin } from './pages/login.js';
 import { renderToday } from './pages/today.js';
 import { renderHistory } from './pages/history.js';
-import { renderUsers } from './pages/users.js';
-import { renderProjects } from './pages/projects.js';
-import { renderAdmins } from './pages/admins.js';
 
 const app = document.getElementById('app');
 let me = null;
 let lastUid = '__init__';
 
+// 前台只保留打卡相关导航；管理功能已迁移到独立的 admin.html
 const NAV = [
-  { group: '我的_space', items: [
+  { group: '我的', items: [
     { hash: '#/today', ico: '🌤️', label: '今日打卡' },
     { hash: '#/history', ico: '🗓️', label: '历史记录' },
-  ]},
-  { group: '管理_space', admin: true, items: [
-    { hash: '#/admin/users', ico: '👥', label: '成员管理' },
-    { hash: '#/admin/projects', ico: '🎯', label: '打卡项目' },
-    { hash: '#/admin/admins', ico: '🛡️', label: '管理员' },
   ]},
 ];
 
 function navHTML() {
-  return NAV.filter(g => !g.admin || me?.role === 'admin').map(g => `
-    <div class="nav-group">${escapeHtml(g.group.replace('_space', ''))}</div>
+  return NAV.map(g => `
+    <div class="nav-group">${escapeHtml(g.group)}</div>
     ${g.items.map(it => `<a class="nav-item ${location.hash === it.hash || (!location.hash && it.hash === '#/today') ? 'active' : ''}" href="${it.hash}">
         <span class="ico">${it.ico}</span><span>${it.label}</span>
-        ${it.hash === '#/admin/admins' && me?.role === 'admin' ? '<span class="badge-admin">ADMIN</span>' : ''}
       </a>`).join('')}
   `).join('');
 }
@@ -41,6 +33,7 @@ function shell() {
         <div class="brand"><span class="leaf">🌿</span><span>小憩打卡</span></div>
         <nav id="nav">${navHTML()}</nav>
         <div class="sidebar-foot">
+          ${isAdmin ? '<a class="admin-entry" href="./admin.html" title="进入独立管理后台"><span>🛡️</span><span>管理后台</span><span class="admin-entry-arrow">↗</span></a>' : ''}
           <div class="me-row">
             ${avatarHTML(me, 38)}
             <div style="min-width:0">
@@ -84,11 +77,7 @@ async function route() {
   const hash = location.hash || '#/today';
   mount.innerHTML = '<div class="boot">正在加载…</div>';
   try {
-    if (hash === '#/today') await renderToday(mount, ctx());
-    else if (hash === '#/history') await renderHistory(mount, ctx());
-    else if (hash === '#/admin/users' && me.role === 'admin') await renderUsers(mount, ctx());
-    else if (hash === '#/admin/projects' && me.role === 'admin') await renderProjects(mount, ctx());
-    else if (hash === '#/admin/admins' && me.role === 'admin') await renderAdmins(mount, ctx());
+    if (hash === '#/history') await renderHistory(mount, ctx());
     else await renderToday(mount, ctx());
   } catch (err) {
     console.error(err);
