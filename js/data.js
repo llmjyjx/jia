@@ -177,16 +177,12 @@ const localApi = {
         };
         db.users.push(user); saveDemo(db); return user;
       }
-      if (!ADMIN_FUNCTION_URL) throw new Error('请在 config.js 配置 ADMIN_FUNCTION_URL 后才能新增成员');
-      const { data: sess } = await sb.auth.getSession();
-      const res = await fetch(ADMIN_FUNCTION_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sess.session?.access_token}` },
-        body: JSON.stringify({ action: 'create_user', ...payload }),
+      const { data: uid, error } = await sb.rpc('zen_admin_create_user', {
+        p_email: payload.email, p_password: payload.password,
+        p_name: payload.display_name, p_avatar: payload.avatar_url || '🌱', p_role: payload.role || 'user',
       });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(out.error || '创建失败');
-      const { data } = await sb.from('zen_profiles').select('*').eq('id', out.user_id).maybeSingle();
+      if (error) throw new Error(error.message?.includes('function') ? '请先在 Supabase 执行 provision_users.sql' : error.message);
+      const { data } = await sb.from('zen_profiles').select('*').eq('id', uid).maybeSingle();
       return data;
     }),
 
@@ -214,15 +210,8 @@ const localApi = {
         if (error) throw error;
       }
       if (role && role !== undefined) {
-        if (!ADMIN_FUNCTION_URL) throw new Error('请在 config.js 配置 ADMIN_FUNCTION_URL 后才能修改角色');
-        const { data: sess } = await sb.auth.getSession();
-        const res = await fetch(ADMIN_FUNCTION_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sess.session?.access_token}` },
-          body: JSON.stringify({ action: 'set_role', user_id: id, role }),
-        });
-        const out = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(out.error || '角色修改失败');
+        const { error: e2 } = await sb.rpc('zen_admin_set_role', { p_id: id, p_role: role });
+        if (e2) throw new Error(e2.message || '角色修改失败');
       }
       const { data } = await sb.from('zen_profiles').select('*').eq('id', id).maybeSingle();
       return data;
@@ -235,19 +224,8 @@ const localApi = {
         if (!password || password.length < 6) throw new Error('密码至少 6 位');
         return true;
       }
-      if (!ADMIN_FUNCTION_URL) {
-        const { error } = await sb.auth.resetPasswordForEmail(email);
-        if (error) throw error;
-        return 'sent';
-      }
-      const { data: sess } = await sb.auth.getSession();
-      const res = await fetch(ADMIN_FUNCTION_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sess.session?.access_token}` },
-        body: JSON.stringify({ action: 'set_password', user_id: id, password }),
-      });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(out.error || '密码修改失败');
+      const { error } = await sb.rpc('zen_admin_set_password', { p_id: id, p_password: password });
+      if (error) throw new Error(error.message?.includes('function') ? '请先执行 provision_users.sql' : error.message);
       return true;
     }),
 
@@ -262,15 +240,8 @@ const localApi = {
         saveDemo(db);
         return true;
       }
-      if (!ADMIN_FUNCTION_URL) throw new Error('请在 config.js 配置 ADMIN_FUNCTION_URL 后才能删除成员');
-      const { data: sess } = await sb.auth.getSession();
-      const res = await fetch(ADMIN_FUNCTION_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sess.session?.access_token}` },
-        body: JSON.stringify({ action: 'delete_user', user_id: id }),
-      });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(out.error || '删除失败');
+      const { error } = await sb.rpc('zen_admin_delete_user', { p_id: id });
+      if (error) throw new Error(error.message?.includes('function') ? '请先执行 provision_users.sql' : error.message);
       return true;
     }),
   },

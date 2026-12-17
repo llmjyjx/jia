@@ -18,25 +18,16 @@ export function renderLogin(mount, onSuccess) {
       <section class="login-panel">
         <div class="login-card">
           <h2 id="login-title">欢迎回来</h2>
-          <p class="sub" id="login-sub">登录后在自己的小角落里继续记录吧</p>
-
-          <div class="login-tabs">
-            <button class="active" data-tab="in">登录</button>
-            <button data-tab="up">注册</button>
-          </div>
+          <p class="sub" id="login-sub">账号由管理员统一分配，如需账号请联系管理员</p>
 
           <form id="auth-form">
-            <div class="field" id="name-field" style="display:none">
-              <label>怎么称呼你</label>
-              <input class="input" name="name" placeholder="例如：小满" autocomplete="nickname" />
-            </div>
             <div class="field">
               <label>邮箱</label>
               <input class="input" name="email" type="email" placeholder="you@example.com" required autocomplete="email" />
             </div>
             <div class="field">
               <label>密码</label>
-              <input class="input" name="password" type="password" placeholder="至少 6 位" minlength="6" required autocomplete="current-password" />
+              <input class="input" name="password" type="password" placeholder="输入管理员分配的密码" minlength="6" required autocomplete="current-password" />
             </div>
             <div class="form-error" id="auth-error"></div>
             <button class="btn btn-primary btn-block" type="submit" id="auth-submit">轻轻登录 →</button>
@@ -52,40 +43,23 @@ export function renderLogin(mount, onSuccess) {
     </div>`);
   mount.appendChild(node);
 
-  let mode = 'in';
   const form = node.querySelector('#auth-form');
   const errBox = node.querySelector('#auth-error');
   const submit = node.querySelector('#auth-submit');
-  const nameField = node.querySelector('#name-field');
-
-  node.querySelectorAll('.login-tabs button').forEach(btn => {
-    btn.onclick = () => {
-      mode = btn.dataset.tab;
-      node.querySelectorAll('.login-tabs button').forEach(b => b.classList.toggle('active', b === btn));
-      nameField.style.display = mode === 'up' ? '' : 'none';
-      node.querySelector('#login-title').textContent = mode === 'up' ? '一起开始吧' : '欢迎回来';
-      node.querySelector('#login-sub').textContent = mode === 'up' ? '给自己起个名字，慢慢记录' : '登录后在自己的小角落里继续记录吧';
-      submit.textContent = mode === 'up' ? '创建小角落 →' : '轻轻登录 →';
-      errBox.textContent = '';
-    };
-  });
 
   form.onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(form);
     const email = String(fd.get('email') || '').trim();
     const password = String(fd.get('password') || '');
-    const name = String(fd.get('name') || '').trim();
     errBox.textContent = '';
     submit.disabled = true;
     submit.textContent = '请稍等…';
-    const res = mode === 'up'
-      ? await api.auth.signUp(email, password, name)
-      : await api.auth.signIn(email, password);
+    const res = await api.auth.signIn(email, password);
     submit.disabled = false;
-    submit.textContent = mode === 'up' ? '创建小角落 →' : '轻轻登录 →';
+    submit.textContent = '轻轻登录 →';
     if (res.error) { errBox.textContent = res.error.message; return; }
-    toast(mode === 'up' ? '欢迎加入 🌿' : '回来啦，今天也要轻松一点');
+    toast('回来啦，今天也要轻松一点');
     onSuccess();
   };
 
