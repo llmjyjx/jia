@@ -1,5 +1,5 @@
 import { api } from '../data.js';
-import { escapeHtml, avatarHTML, toast, confirmBox } from '../utils.js';
+import { escapeHtml, avatarHTML } from '../utils.js';
 
 const TYPE_LABEL = {
   checkin: { text: '打卡奖励', cls: 'gain' },
@@ -17,7 +17,7 @@ function fmtTime(ts) {
 }
 
 /** 我的（头像点击进入）：个人资料 + 积分余额 + 积分明细 + 退出 */
-export async function renderMe(mount, ctx, signOut) {
+export async function renderMe(mount, ctx) {
   const [{ data: logs }, { data: profile }] = await Promise.all([
     api.pointLogs.list(ctx.me.id),
     api.auth.profile(ctx.me.id),
@@ -65,12 +65,6 @@ export async function renderMe(mount, ctx, signOut) {
     </div>
 
     <div class="me-actions">
-      ${ctx.me.role === 'admin' ? '<a class="btn btn-outline" href="./admin.html">🛡️ 进入管理后台</a>' : ''}
-      <button class="btn btn-warn" id="me-logout">退出登录</button>
+      ${ctx.me.role === 'admin' || !api.isDemo ? '<a class="btn btn-outline" href="./admin.html">🛡️ 进入管理后台</a>' : ''}
     </div>`;
-
-  mount.querySelector('#me-logout').onclick = async () => {
-    if (!await confirmBox('退出登录？', '下次进来还要再登录一次哦。', '确定退出')) return;
-    await signOut();
-  };
 }

@@ -5,7 +5,10 @@
 - 项目地址：`https://fzxkivnukfzgvvnzkksr.supabase.co`
 - 凭证：你提供的 `publishable key`（已写入 `js/config.js`，新版 Supabase 允许放在前端）
 - 隔离方式：打卡用的 4 张表和所有函数、触发器、策略统一 `zen_` 前缀，与已有系统完全分开
-- **账号模式：关闭用户自助注册，全部账号由管理员统一分配**
+- **账号模式：免登录，打开即用**。系统启动时自动用公共账号 `admin@zen.app / admin1234` 静默登录（配置在 `js/config.js` 的 `AUTO_LOGIN_*`）：
+  - 账号健康 → 登录成功，所有设备共享同一份 Supabase 数据
+  - 账号未修好（500）→ 自动降级为浏览器本地模式，保证打开一定能用；账号修好后刷新即自动恢复共享
+  - 前后台都不再显示登录页；如需修这个账号，见下方「三、管理后台与管理员账号」
 
 ---
 
@@ -94,7 +97,29 @@
 
 打开 `admin.html`，默认已填好 `admin / admin1234`，点「进入管理后台」即可。后台可管理：用户列表（搜索 / 最近登录 / 设置密码 / 新增）、积分列表、打卡项目（名称 / 单位 / 最多 10 条 / 有人用不可删）、分配池（气泡拖拽绑定 / 点击戳破取消）、系统配置（站点名称 / 手续费比例）。
 
-> **如果登录报 `Database error querying schema`（500）**：这是早期脚本用 SQL 直接建用户时，几个 token 字段留成了 NULL 导致的（Supabase Auth 读这些列时期望字符串，遇到 NULL 就报 500）。上面推荐的 `admin_reset.sql` 已包含修复（把 NULL 补成空字符串、确认邮箱、补齐 identity），执行一次即可，不删账号不影响数据。单独的修复脚本 [supabase/fix_admin_login.sql](./supabase/fix_admin_login.sql) 也保留备查。`admin_setup.sql` 和 `provision_users.sql` 也已同步修复，之后建的新账号不会再有这个问题。
+> **如果登录报 `Database error querying schema`（500）**：这是 Supabase 的经典错误，两大根因——① `auth.users` 里**任意一行**的 token 列是 NULL，GoTrue 扫描整张表时报 500（所以**只修 admin 没用**，新建的成员账号也会拖垮全部登录）；② 执行升级脚本新增表/函数后，**PostgREST 的 schema 缓存没刷新**。
+>
+> **一键全修**：在 SQL Editor 执行 [supabase/fix_schema_error.sql](./supabase/fix_schema_error.sql)（幂等，可重复跑，不删账号不改密码）。它会把**全表**所有 NULL token 补成空字符串、给所有账号补齐 identity、修复 `schema_migrations` 授权、并 `notify pgrst` 刷新缓存。执行后等 5~10 秒刷新网站重新登录。
+>
+> 若仍报错，去 **Project Settings → API → Schema → Reload**，或重启一次项目即可。旧的 `fix_admin_login.sql` / `admin_reset.sql` 只修单个 admin 账号，保留备查；`admin_setup.sql` / `provision_users.sql` 已同步修复，之后建的新账号不会再有此问题。
+>
+> **只有 admin 登不上、其他账号正常？** 说明数据库整体没问题（随机邮箱会正常返回"密码错误 400"而不是 500），是 admin 账号自身的 auth 记录坏了——早期用 SQL 直接建账号留下的历史遗留问题。
+>
+> **🌟 最可靠方案（推荐，绕开所有 SQL 坑）：用 Supabase 界面重建这个账号**
+>
+> 1. ** Authentication → Users**，找到 `admin@zen.app`，点右侧 `···` → **Delete user** 删除坏账号
+> 2. 同页面点 **Add user**（或 Invite user）→ 填 Email `admin@zen.app`、Password `admin1234`，**务必勾选 `Auto Confirm User`** → 创建
+> 3. **SQL Editor** 执行一句，把它设为管理员：
+>    ```sql
+>    update public.zen_profiles
+>    set role='admin', display_name='管理员', avatar_url='🛡️'
+>    where email='admin@zen.app';
+>    ```
+> 4. 刷新后台页，用 `admin / admin1234` 登录即可。邮箱没变，前端不用改。
+>
+> 这个账号同属一套 Supabase Auth，重建后既能登录用户前台、也能登录管理后台（后台会校验 role=admin）。
+>
+> 如果坚持用 SQL 修：[supabase/fix_admin_deep.sql](./supabase/fix_admin_deep.sql) 会强制删除并重建 admin 的 identity、修复新版 `is_sso_user` 字段、重置密码。但界面重建是最稳妥的兜底。
 
 ---
 

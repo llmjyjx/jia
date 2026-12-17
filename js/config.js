@@ -17,6 +17,12 @@ export const SUPABASE_URL = 'https://fzxkivnukfzgvvnzkksr.supabase.co';
 // 使用你提供的 publishable key（新版 Supabase 公开的 anon 等价密钥，可安全放前端）
 export const SUPABASE_ANON_KEY = 'sb_publishable_0oHlsgkDR58D4jBhacm6AA_4XMYruVd';
 
+// ===== 免登录：系统自动用这个公共账号静默登录，用户打开即用 =====
+// 前端不显示任何登录页；账号自动登录成功 → Supabase 共享数据；
+// 若该账号尚未修好（500）→ 自动降级为浏览器本地模式，保证打开一定能用。
+export const AUTO_LOGIN_EMAIL = 'admin@zen.app';
+export const AUTO_LOGIN_PASSWORD = 'admin1234';
+
 /** 可选：Supabase 管理员 Edge Function 地址 */
 export const ADMIN_FUNCTION_URL = '';
 

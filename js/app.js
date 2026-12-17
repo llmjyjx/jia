@@ -1,6 +1,5 @@
 import { api } from './data.js';
 import { avatarHTML, escapeHtml, toast } from './utils.js';
-import { renderLogin } from './pages/login.js';
 import { renderHome } from './pages/home.js';
 import { renderHistory } from './pages/history.js';
 import { renderFeed } from './pages/feed.js';
@@ -23,12 +22,9 @@ function tabHTML() {
     </a>`).join('');
 }
 
+// 免登录模式：不再提供退出。保留函数以兼容调用，仅刷新当前数据。
 async function signOut() {
-  const { error } = await api.auth.signOut();
-  if (error) return toast(error.message, 'err');
-  me = null; lastUid = null;
-  location.hash = '#/login';
-  renderLoginPage();
+  toast('当前为免登录模式，无需退出');
 }
 
 function shell() {
@@ -76,26 +72,20 @@ async function route() {
   }
 }
 
-function renderLoginPage() {
-  app.innerHTML = '';
-  renderLogin(app, async () => { await boot(true); });
-}
-
 async function boot(force = false) {
-  const { data: session, error } = await api.auth.session();
-  if (error) { console.error(error); }
-  const uid = session?.user?.id || null;
-  if (!force && uid === lastUid) return;
-  lastUid = uid;
+  // 免登录：先静默登录公共账号（失败则自动降级本地）
+  const { data: auth } = await api.auth.autoLogin();
+  const uid = auth?.user?.id || null;
   if (!uid) {
-    me = null;
-    if (!location.hash.startsWith('#/login')) location.hash = '#/login';
-    renderLoginPage();
+    app.innerHTML = '<div class="empty"><div class="empty-emoji">🍃</div><h3>正在准备中…</h3><p class="muted">请稍后刷新重试</p></div>';
     return;
   }
+  if (!force && uid === lastUid && me) return;
+  lastUid = uid;
   const { data: profile, error: pe } = await api.auth.profile(uid);
-  if (pe) { toast(pe.message, 'err'); return; }
+  if (pe) { toast(pe.message, 'err'); }
   me = profile || { id: uid, display_name: '朋友', role: 'user', points: 0 };
+  if (location.hash === '#/login' || !location.hash) location.hash = '#/home';
   shell();
   await route();
 }
@@ -106,6 +96,5 @@ window.addEventListener('hashchange', () => {
   route();
 });
 
-api.auth.onAuthChange(() => boot(true));
-
+// 免登录模式下会话由 autoLogin 统一管理，不再监听登录态变化自动重进
 boot(true);

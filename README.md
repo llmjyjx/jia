@@ -6,27 +6,27 @@
 
 > 之前发布过的 Node.js + SQLite 公网版本（`https://a4ef16575c7958b60.app.workbuddy.host/?sharecode=535IORTHD5`）和它的部署说明 [DEPLOY.md](./DEPLOY.md) 仍原样保留，作为备选方案；`server/` 目录即该方案的代码。
 
-## 两个入口
+## 两个入口（均免登录，打开即用）
 
-| 页面 | 文件 | 线上地址 | 账号 |
-|---|---|---|---|
-| 用户前台（打卡） | `index.html` | `https://llmjyjx.github.io/jia/` | 管理员统一分配的账号 |
-| 管理后台 | `admin.html` | `https://llmjyjx.github.io/jia/admin.html` | `admin` / `admin1234` |
+| 页面 | 文件 | 线上地址 |
+|---|---|---|
+| 用户前台（打卡） | `index.html` | `https://llmjyjx.github.io/jia/` |
+| 管理后台 | `admin.html` | `https://llmjyjx.github.io/jia/admin.html` |
 
-- 前台**没有注册入口**，账号统一由管理后台分配；每次登录都会记录日志。
-- 管理后台是**独立页面**，深色专业风格，只有角色为 `admin` 的账号能登录；输入 `admin` 会自动补全为 `admin@zen.app`。
-- 管理员登录前台后，头像菜单里会出现「进入管理后台」入口；普通成员看不到。
-- 首次使用或重置管理员：在 Supabase SQL Editor 执行 [supabase/admin_reset.sql](./supabase/admin_reset.sql)。
+- **无需登录**：打开网址直接进入，前后台都不再显示登录页。系统在后台自动用公共账号（`admin@zen.app`）静默登录。
+- **数据共享**：公共账号登录成功 → 所有设备共享同一份 Supabase 数据；若该账号尚未修好（报 500），自动降级为浏览器本地模式，保证一定能打开使用。
+- 管理后台是**独立页面**，深色专业风格；前台「我的」页和后台侧栏都有互相跳转入口。
+- 想启用跨设备共享：按 [SUPABASE.md](./SUPABASE.md) 修好 `admin@zen.app` 账号后，刷新页面即自动切换为共享模式，无需改代码。
 
 ## 功能一览
 
 **用户端**
-- 账号密码登录（无注册，后台统一分配），登录记录日志
+- 免登录直达，无需注册 / 输入账号密码
 - **首页打卡**：横向卡片轮播，中间卡片放大、左右滑动切换；在中间卡片上**按住下拉**出现滚动数字，松手即记录打卡数值（带单位）
 - **积分激励**：打卡一项 +1 分；当天全部项目完成额外 +6 分
 - **历史记录**：按日期倒序列出每天，已打卡绿色 ✓ / 未打卡淡红 ×；点某天进入详情（日期 / 项目 / 数值 / 单位）
 - **一起吧**：所有人打卡动态按最新时间倒序、滚动加载；点赞消耗 1 分，平台按比例（默认 3%）扣手续费，剩余归对方
-- **我的**（右上角头像进入）：个人资料、积分余额、积分明细（打卡奖励 / 全勤奖励 / 点赞消耗 / 获得打赏）、退出登录
+- **我的**（右上角头像进入）：个人资料、积分余额、积分明细（打卡奖励 / 全勤奖励 / 点赞消耗 / 获得打赏）、进入管理后台入口
 
 **管理端**（独立后台 `admin.html`）
 - **用户列表**：按姓名 / 账号搜索，显示最近登录时间、积分、角色；设置密码、移除
@@ -64,11 +64,10 @@ admin.html                  独立管理后台入口
 css/style.css               通用设计系统
 css/app.css                 前台页面样式
 css/admin.css               后台页面样式
-js/config.js                运行模式配置
-js/data.js                  数据抽象层（demo / supabase 双实现）
-js/app.js / js/admin.js      前台 / 后台会话与路由
+js/config.js                运行模式配置 + 免登录公共账号
+js/data.js                  数据抽象层（supabase / 本地降级 + 自动登录）
+js/app.js / js/admin.js      前台 / 后台路由（免登录直达）
 js/pages/
-  login.js / admin-login.js   前台 / 后台登录页
   home.js / history.js / feed.js / me.js    首页打卡 / 历史 / 一起吧 / 我的
   admin-users.js / admin-points.js / admin-projects.js / admin-assign.js / admin-settings.js   后台各页
 supabase/
@@ -83,5 +82,5 @@ DEPLOY.md / SUPABASE.md      部署与数据库说明
 ## 安全说明
 
 - 积分变动全部走数据库安全函数（`zen_checkin_value` / `zen_like`），前端无法自行加分；重复打卡当天不重复加分，点赞一人对一条打卡只能一次。
-- 普通成员看不到管理入口，所有管理操作在服务端二次校验管理员身份。
+- **当前为免登录模式**：任何能打开 `admin.html` 的人都能进入管理后台，适合内网 / 熟人小团队使用。如需恢复账号密码门禁，把 `config.js` 的 `MODE` 相关登录入口接回即可（历史登录页逻辑仍可参考 git 记录）。
 - 手续费比例、全勤奖励等在服务端按配置计算，保证一致。

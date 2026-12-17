@@ -2,11 +2,13 @@
  * 数据抽象层：DEMO_MODE=true 使用浏览器本地数据；false 使用 Supabase。
  * 页面统一调用 api.*，无需关心底层实现。
  */
-import { MODE, DEMO_MODE, SUPABASE_URL, SUPABASE_ANON_KEY, ADMIN_FUNCTION_URL } from './config.js';
+import { MODE, DEMO_MODE as CONFIG_DEMO, SUPABASE_URL, SUPABASE_ANON_KEY, ADMIN_FUNCTION_URL, AUTO_LOGIN_EMAIL, AUTO_LOGIN_PASSWORD } from './config.js';
 import { dateStr, addDays } from './utils.js';
 import { remoteApi } from './remoteApi.js';
 
 const REMOTE = MODE === 'remote';
+// 运行时模式：默认跟随配置；自动登录失败时切换为本地模式兜底（所有 if(DEMO_MODE) 判断自动生效）
+let DEMO_MODE = CONFIG_DEMO;
 let sb = null;
 if (MODE === 'supabase') {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
@@ -111,9 +113,39 @@ function checkinDay(c) { return String(c.checkin_date || c.created_at || '').sli
 // API
 // ============================================================
 const localApi = {
-  isDemo: DEMO_MODE,
+  get isDemo() { return DEMO_MODE; },
 
   auth: {
+    /**
+     * 免登录入口：静默登录公共账号。成功 → Supabase 共享；失败 → 降级本地模式。
+     * 幂等：已有会话时直接复用，不重复登录。
+     */
+    autoLogin: wrap(async () => {
+      // 本地模式或已有公共账号会话：直接确认一个 uid 即可
+      if (DEMO_MODE) {
+        if (!demoUID()) setDemoUID('u1'); // u1 为内置管理员
+        return { user: { id: demoUID() }, local: true };
+      }
+      try {
+        const { data: sess } = await sb.auth.getSession();
+        if (sess?.session?.user) return { user: sess.session.user, local: false };
+      } catch (_) { /* 忽略，继续尝试登录 */ }
+      try {
+        const { data, error } = await sb.auth.signInWithPassword({
+          email: AUTO_LOGIN_EMAIL, password: AUTO_LOGIN_PASSWORD,
+        });
+        if (!error && data?.user) {
+          try { await sb.rpc('zen_log_login'); } catch (_) {}
+          return { user: data.user, local: false };
+        }
+      } catch (_) { /* 落到降级 */ }
+      // 自动登录失败（如账号 500）→ 降级本地模式，保证打开一定能用
+      DEMO_MODE = true;
+      const uid = demoUID() || 'u1';
+      setDemoUID(uid);
+      return { user: { id: uid }, local: true };
+    }),
+
     session: wrap(async () => {
       if (DEMO_MODE) {
         const uid = demoUID();

@@ -4,7 +4,6 @@
  */
 import { api } from './data.js';
 import { avatarHTML, escapeHtml, toast } from './utils.js';
-import { renderAdminLogin } from './pages/admin-login.js';
 import { renderAdminUsers } from './pages/admin-users.js';
 import { renderAdminPoints } from './pages/admin-points.js';
 import { renderAdminSettings } from './pages/admin-settings.js';
@@ -57,11 +56,8 @@ function shell() {
       </aside>
       <main class="admin-main" id="admin-page"><div class="boot">正在加载…</div></main>
     </div>`;
-  document.getElementById('admin-logout').onclick = async () => {
-    const { error } = await api.auth.signOut();
-    if (error) return toast(error.message, 'err');
-    me = null; lastUid = null;
-    renderAdminLoginPage();
+  document.getElementById('admin-logout').onclick = () => {
+    location.href = './index.html';
   };
 }
 
@@ -97,23 +93,22 @@ async function route() {
   }
 }
 
-function renderAdminLoginPage() {
-  app.innerHTML = '';
-  renderAdminLogin(app, async () => { await boot(true); });
-}
-
 async function boot(force = false) {
-  const { data: session, error } = await api.auth.session();
-  if (error) console.error(error);
-  const uid = session?.user?.id || null;
-  if (!force && uid === lastUid) return;
+  // 免登录：静默登录公共管理员账号（失败则自动降级本地）
+  const { data: auth } = await api.auth.autoLogin();
+  const uid = auth?.user?.id || null;
+  if (!uid) {
+    app.innerHTML = '<div class="empty"><div class="empty-emoji">🛡️</div><h3>正在准备管理后台…</h3><p class="muted">请稍后刷新重试</p></div>';
+    return;
+  }
+  if (!force && uid === lastUid && me) return;
   lastUid = uid;
-  if (!uid) { me = null; renderAdminLoginPage(); return; }
   const { data: profile, error: pe } = await api.auth.profile(uid);
-  if (pe) { toast(pe.message, 'err'); renderAdminLoginPage(); return; }
+  if (pe) toast(pe.message, 'err');
   if (!profile || profile.role !== 'admin') {
-    await api.auth.signOut();
-    me = null; renderAdminLoginPage(); toast('该账号没有管理员权限', 'err'); return;
+    me = null;
+    app.innerHTML = '<div class="empty"><div class="empty-emoji">🔒</div><h3>无管理权限</h3><p class="muted">当前账号没有管理员角色</p><a class="btn btn-outline" href="./index.html">返回前台</a></div>';
+    return;
   }
   me = profile;
   shell();
@@ -121,5 +116,4 @@ async function boot(force = false) {
 }
 
 window.addEventListener('hashchange', () => { if (me) route(); });
-api.auth.onAuthChange(() => boot(true));
 boot(true);
