@@ -56,6 +56,33 @@
 
 ---
 
+## 二·补、积分与动态功能升级（★ 本次新增，需要执行）
+
+新的打卡带数值、积分、点赞打赏、登录日志、系统配置等功能，需要在 SQL Editor 再执行一次升级脚本：
+
+1. **SQL Editor** → **New query**
+2. 粘贴 [supabase/zen_upgrade.sql](./supabase/zen_upgrade.sql) 的**全部内容**
+3. 点 **Run**
+
+脚本做了什么（全部 `ADD COLUMN IF NOT EXISTS` / `CREATE IF NOT EXISTS`，幂等，不破坏已有数据）：
+
+| 变更 | 说明 |
+|------|------|
+| `zen_profiles.points` | 用户积分余额 |
+| `zen_projects.unit` | 打卡单位（杯 / 分钟 / 件…）|
+| `zen_checkins.value` | 打卡的具体数值 |
+| `zen_point_logs` | 积分明细流水 |
+| `zen_likes` | 点赞记录（防重复）|
+| `zen_login_logs` | 登录日志 |
+| `zen_settings` | 系统配置（站点名称 / 手续费比例，默认 3%）|
+| `zen_checkin_value` RPC | 打卡带数值 + 自动加分 + 全勤 +6 |
+| `zen_like` RPC | 点赞打赏（扣手续费后归对方）|
+| `zen_log_login` RPC | 记录登录 |
+
+> 积分变动全部在这些安全函数里完成，前端改不了积分；同一天同一项目重复打卡只更新数值、不重复加分。
+
+---
+
 ## 三、管理后台与管理员账号
 
 管理后台是**独立页面** `admin.html`，线上地址 https://llmjyjx.github.io/jia/admin.html ，与用户前台完全分离（深色专业风格，前台不显示任何管理菜单）。只有角色为 `admin` 的账号能登录后台。
@@ -65,7 +92,7 @@
 - 登录账号：`admin`（登录页会自动补全为 `admin@zen.app`，也可直接填完整邮箱）
 - 密码：`admin1234`
 
-打开 `admin.html`，默认已填好 `admin / admin1234`，点「进入管理后台」即可。进入后可管理成员、项目、分配关系与管理员。
+打开 `admin.html`，默认已填好 `admin / admin1234`，点「进入管理后台」即可。后台可管理：用户列表（搜索 / 最近登录 / 设置密码 / 新增）、积分列表、打卡项目（名称 / 单位 / 最多 10 条 / 有人用不可删）、分配池（气泡拖拽绑定 / 点击戳破取消）、系统配置（站点名称 / 手续费比例）。
 
 > **如果登录报 `Database error querying schema`（500）**：这是早期脚本用 SQL 直接建用户时，几个 token 字段留成了 NULL 导致的（Supabase Auth 读这些列时期望字符串，遇到 NULL 就报 500）。上面推荐的 `admin_reset.sql` 已包含修复（把 NULL 补成空字符串、确认邮箱、补齐 identity），执行一次即可，不删账号不影响数据。单独的修复脚本 [supabase/fix_admin_login.sql](./supabase/fix_admin_login.sql) 也保留备查。`admin_setup.sql` 和 `provision_users.sql` 也已同步修复，之后建的新账号不会再有这个问题。
 
@@ -73,13 +100,13 @@
 
 ## 四、统一分配的日常流程
 
-1. 管理员打开 **管理后台** `admin.html` 登录 → **成员管理** → **＋ 新增成员**
-2. 填姓名、邮箱、初始密码、头像、角色 → 创建
-3. 把「邮箱 + 初始密码」发给这位成员
-4. 成员打开**用户前台** `index.html`，在登录页（**没有注册入口**）直接用该账号登录
-5. 需要的话，管理员可在后台成员列表里编辑姓名/头像、重置密码、改角色或移除
+1. 管理员打开 **管理后台** `admin.html` 登录 → **打卡项目** → **＋ 新项目**（填名称、单位，最多 10 个）
+2. **分配池**：把项目气泡拖到对应成员身上完成绑定
+3. **用户列表** → **＋ 新增用户**：填姓名、账号、密码 → 创建
+4. 把「账号 + 密码」发给这位成员
+5. 成员打开**用户前台** `index.html`，登录后在首页下拉打卡；每次登录都会记入日志
 
-> 忘记密码不用走邮件：管理员在成员行点「编辑」直接填新密码即可（前提是第二步的 SQL 已执行）。
+> 忘记密码不用走邮件：管理员在用户列表点「设置密码」直接填新密码即可（前提是第二步的 SQL 已执行）。
 
 ---
 
@@ -97,10 +124,11 @@ GitHub Pages 通过仓库自带工作流（`.github/workflows/deploy.yml`）从�
 
 ## 六、完整部署顺序（从零）
 
-1. 执行 `supabase/zen_checkin_setup.sql`（建表）
+1. 执行 `supabase/zen_checkin_setup.sql`（基础建表）
 2. 执行 `supabase/provision_users.sql`（统一分配函数）
-3. 执行 `supabase/admin_reset.sql`（预置管理员 `admin / admin1234`，含登录修复）
-4. 控制台关闭 **Allow new users to sign up**
-5. 打开管理后台 `admin.html` 登录，新增成员并分发账号
+3. 执行 `supabase/zen_upgrade.sql`（★ 积分 / 数值 / 日志 / 配置升级）
+4. 执行 `supabase/admin_reset.sql`（预置管理员 `admin / admin1234`，含登录修复）
+5. 控制台关闭 **Allow new users to sign up**
+6. 打开管理后台 `admin.html` 登录 → 建项目 → 分配 → 新增用户并分发账号
 
 SQL 脚本都幂等（可重复执行），且业务表全部使用 `zen_` 前缀，不影响项目里已有的其他系统。

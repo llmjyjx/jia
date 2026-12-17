@@ -22,8 +22,8 @@ export function renderLogin(mount, onSuccess) {
 
           <form id="auth-form">
             <div class="field">
-              <label>邮箱</label>
-              <input class="input" name="email" type="email" placeholder="you@example.com" required autocomplete="email" />
+              <label>账号</label>
+              <input class="input" name="email" type="text" placeholder="账号，如 admin 或邮箱" required autocomplete="username" />
             </div>
             <div class="field">
               <label>密码</label>

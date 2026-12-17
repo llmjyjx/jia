@@ -1,65 +1,52 @@
 import { api } from './data.js';
 import { avatarHTML, escapeHtml, toast } from './utils.js';
 import { renderLogin } from './pages/login.js';
-import { renderToday } from './pages/today.js';
+import { renderHome } from './pages/home.js';
 import { renderHistory } from './pages/history.js';
+import { renderFeed } from './pages/feed.js';
+import { renderMe } from './pages/me.js';
 
 const app = document.getElementById('app');
 let me = null;
 let lastUid = '__init__';
 
-// 前台只保留打卡相关导航；管理功能已迁移到独立的 admin.html
-const NAV = [
-  { group: '我的', items: [
-    { hash: '#/today', ico: '🌤️', label: '今日打卡' },
-    { hash: '#/history', ico: '🗓️', label: '历史记录' },
-  ]},
+const TABS = [
+  { hash: '#/home', ico: '🌤️', label: '首页' },
+  { hash: '#/history', ico: '🗓️', label: '历史' },
+  { hash: '#/feed', ico: '🌱', label: '一起吧' },
 ];
 
-function navHTML() {
-  return NAV.map(g => `
-    <div class="nav-group">${escapeHtml(g.group)}</div>
-    ${g.items.map(it => `<a class="nav-item ${location.hash === it.hash || (!location.hash && it.hash === '#/today') ? 'active' : ''}" href="${it.hash}">
-        <span class="ico">${it.ico}</span><span>${it.label}</span>
-      </a>`).join('')}
-  `).join('');
+function tabHTML() {
+  return TABS.map(t => `
+    <a class="tab ${location.hash === t.hash || (!location.hash && t.hash === '#/home') ? 'active' : ''}" href="${t.hash}">
+      <span class="tab-ico">${t.ico}</span><span>${t.label}</span>
+    </a>`).join('');
+}
+
+async function signOut() {
+  const { error } = await api.auth.signOut();
+  if (error) return toast(error.message, 'err');
+  me = null; lastUid = null;
+  location.hash = '#/login';
+  renderLoginPage();
 }
 
 function shell() {
-  const isAdmin = me?.role === 'admin';
   app.innerHTML = `
-    <div class="shell">
-      <aside class="sidebar">
-        <div class="brand"><span class="leaf">🌿</span><span>小憩打卡</span></div>
-        <nav id="nav">${navHTML()}</nav>
-        <div class="sidebar-foot">
-          ${isAdmin ? '<a class="admin-entry" href="./admin.html" title="进入独立管理后台"><span>🛡️</span><span>管理后台</span><span class="admin-entry-arrow">↗</span></a>' : ''}
-          <div class="me-row">
-            ${avatarHTML(me, 38)}
-            <div style="min-width:0">
-              <div class="me-name">${escapeHtml(me?.display_name || '朋友')}</div>
-              <div class="me-mail">${escapeHtml(me?.email || '')}</div>
-            </div>
-            <button class="icon-btn logout" id="logout" title="退出登录">↗</button>
-          </div>
-        </div>
-      </aside>
-      <main class="main" id="page">
-        <div class="boot">正在加载…</div>
-      </main>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="app-header-brand">🌿 <span>小憩打卡</span></div>
+        <button class="app-avatar" id="app-avatar" title="我的">${avatarHTML(me, 36)}</button>
+      </header>
+      <main class="app-main" id="page"><div class="boot">正在加载…</div></main>
+      <nav class="app-tabs" id="app-tabs">${tabHTML()}</nav>
     </div>`;
-  document.getElementById('logout').onclick = async () => {
-    const { error } = await api.auth.signOut();
-    if (error) return toast(error.message, 'err');
-    me = null; lastUid = null;
-    location.hash = '#/login';
-    renderLoginPage();
-  };
+  document.getElementById('app-avatar').onclick = () => { location.hash = '#/me'; };
 }
 
-function markNav() {
-  document.querySelectorAll('.nav-item').forEach(a => {
-    a.classList.toggle('active', a.getAttribute('href') === location.hash || (!location.hash && a.getAttribute('href') === '#/today'));
+function markTabs() {
+  document.querySelectorAll('.tab').forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === location.hash);
   });
 }
 
@@ -71,14 +58,18 @@ const ctx = () => ({
 
 async function route() {
   if (!me) return;
-  markNav();
   const mount = document.getElementById('page');
   if (!mount) return;
-  const hash = location.hash || '#/today';
+  const hash = location.hash || '#/home';
+  const tabs = document.getElementById('app-tabs');
+  if (tabs) tabs.style.display = hash === '#/me' ? 'none' : '';
+  if (hash !== '#/me') markTabs();
   mount.innerHTML = '<div class="boot">正在加载…</div>';
   try {
     if (hash === '#/history') await renderHistory(mount, ctx());
-    else await renderToday(mount, ctx());
+    else if (hash === '#/feed') await renderFeed(mount, ctx());
+    else if (hash === '#/me') await renderMe(mount, ctx(), signOut);
+    else await renderHome(mount, ctx());
   } catch (err) {
     console.error(err);
     mount.innerHTML = `<div class="empty"><div class="empty-emoji">🍃</div><h3>这一页走神了</h3><p class="muted">${escapeHtml(err.message || '请稍后再试')}</p></div>`;
@@ -104,14 +95,14 @@ async function boot(force = false) {
   }
   const { data: profile, error: pe } = await api.auth.profile(uid);
   if (pe) { toast(pe.message, 'err'); return; }
-  me = profile || { id: uid, display_name: '朋友', role: 'user' };
+  me = profile || { id: uid, display_name: '朋友', role: 'user', points: 0 };
   shell();
   await route();
 }
 
 window.addEventListener('hashchange', () => {
   if (!me) return;
-  if (location.hash === '#/login') { location.hash = '#/today'; return; }
+  if (location.hash === '#/login') { location.hash = '#/home'; return; }
   route();
 });
 
